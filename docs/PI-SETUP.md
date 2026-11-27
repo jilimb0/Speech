@@ -106,7 +106,7 @@ WEB_APP_URL=https://jilimb0.github.io/Speech
 
 # STT provider
 SPEECH_PROVIDER=faster-whisper
-FASTER_WHISPER_URL=http://faster-whisper:10300
+FASTER_WHISPER_URL=http://faster-whisper:8001
 
 # API binding
 HOST=0.0.0.0
