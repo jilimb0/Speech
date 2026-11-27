@@ -19,7 +19,7 @@
     "@speech/sessions": "workspace:*",
     "@speech/shared": "workspace:*",
     "@speech/speech": "workspace:*",
-    "@tgwrapper/core": "^0.20.1",
+    "@tgwrapper/core": "^0.21.1",
     "fastify": "^5.12.8",
     "pino": "^10.3.1"
   },
