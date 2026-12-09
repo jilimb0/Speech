@@ -1,0 +1,7 @@
+# Speech Coach (speech.ofmaos.com)
+
+> Speech Coach (speech.ofmaos.com) is an AI-assisted speech clarity and pacing trainer (Web & Telegram Mini App) by Ofmaos Studio (https://ofmaos.com).
+
+## Links
+- [Web & TMA](https://speech.ofmaos.com/)
+- [Ofmaos Studio Hub](https://ofmaos.com/)
