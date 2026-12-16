@@ -439,3 +439,25 @@ docker compose exec api env | grep WEB_APP_URL
 | Public health | `curl https://speech-pi.your-tailnet.ts.net/health` |
 | Set GH variable | `gh variable set API_BASE_URL --repo jilimb0/Speech --body "https://..."` |
 | Deploy frontend | `gh workflow run deploy-web-pages.yml --repo jilimb0/Speech` |
+
+---
+
+## Legacy files
+
+### `infra/faster-whisper.compose.yml`
+
+**Legacy and unused.** This standalone compose file was the early way to run
+`faster-whisper` before it was folded into the root `docker-compose.yml`. It
+mounts `./data/faster-whisper` and publishes port `8001`, which does not match
+the current production layout.
+
+The active service is defined in the root `docker-compose.yml`:
+
+- service: `faster-whisper`
+- container: `speech-faster-whisper-1`
+- model: `WHISPER_MODEL=small`, `WHISPER_COMPUTE_TYPE=int8`
+- model storage: Docker volume `speech_whisper-data`
+
+Do not start the legacy file with
+`docker compose -f infra/faster-whisper.compose.yml up`. It is kept only for
+historical reference.

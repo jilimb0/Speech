@@ -1,3 +1,8 @@
+# LEGACY — not used by the production stack.
+# Superseded by the root docker-compose.yml (service: faster-whisper,
+# container: speech-faster-whisper-1, model volume: speech_whisper-data).
+# Kept for historical reference only. Do not run this file on the Pi.
+# See docs/PI-SETUP.md ("Legacy files").
 services:
   faster-whisper:
     image: lscr.io/linuxserver/faster-whisper:latest
