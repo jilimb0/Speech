@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: speech
       POSTGRES_USER: speech
@@ -9,7 +10,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./infra/db/migrations:/docker-entrypoint-initdb.d
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U speech"]
       interval: 5s
@@ -35,6 +36,7 @@ services:
 
   http-bridge:
     build: services/http-bridge
+    restart: unless-stopped
     ports:
       - "8002:8000"
     environment:
@@ -48,9 +50,11 @@ services:
 
   api:
     build: .
+    restart: unless-stopped
     ports:
       - "3006:3000"
     environment:
+      NODE_ENV: production
       DATABASE_URL: postgres://speech:${POSTGRES_PASSWORD:-speech_dev}@db:5432/speech
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME}
@@ -58,7 +62,6 @@ services:
       SPEECH_PROVIDER: faster-whisper
       FASTER_WHISPER_URL: http://http-bridge:8000
       WEB_APP_URL: ${WEB_APP_URL:-https://jilimb0.github.io/Speech/}
-      DEV_MODE: 'true'
       CORS_ORIGIN: ${CORS_ORIGIN:-https://jilimb0.github.io}
       HOST: "0.0.0.0"
       PORT: "3000"
