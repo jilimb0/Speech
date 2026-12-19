@@ -3,6 +3,12 @@ import type { BotClient } from '@tgwrapper/core';
 import { log } from '../../log.js';
 import { getApiClient } from '../telegram-api.js';
 
+const processedChargeIds = new Set<string>();
+
+export function resetProcessedChargeIdsForTest(): void {
+  processedChargeIds.clear();
+}
+
 export function registerPaymentHandlers(bot: BotClient): void {
   const api = getApiClient();
 
@@ -23,6 +29,15 @@ export function registerPaymentHandlers(bot: BotClient): void {
   bot.on('message', async (msg) => {
     const sp = (msg as Record<string, unknown>).successful_payment;
     if (sp && typeof sp === 'object' && sp !== null) {
+      const chargeId = (sp as Record<string, unknown>).telegram_payment_charge_id;
+      if (typeof chargeId === 'string' && chargeId.length > 0) {
+        if (processedChargeIds.has(chargeId)) {
+          log.info({ chargeId }, 'Duplicate successful_payment ignored');
+          return;
+        }
+        processedChargeIds.add(chargeId);
+      }
+
       const payload = (sp as Record<string, unknown>).invoice_payload;
       const currency = (sp as Record<string, unknown>).currency;
       const totalAmount = (sp as Record<string, unknown>).total_amount;
