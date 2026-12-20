@@ -25,11 +25,13 @@ export interface B2bSpeechService {
 export interface B2bTranscribeRouteOptions {
   speechService?: B2bSpeechService;
   internalServiceKey?: string;
+  fetchImpl?: typeof fetch;
 }
 
 interface JsonTranscribeBody {
   audio?: unknown;
   audioBase64?: unknown;
+  audioUrl?: unknown;
   language?: unknown;
 }
 
@@ -138,11 +140,101 @@ function extractMultipartAudio(
   };
 }
 
-function extractAudioBuffer(
+const PRIVATE_IPV4_PREFIXES = [
+  /^0\./,
+  /^10\./,
+  /^127\./,
+  /^169\.254\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^192\.168\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+];
+
+export function validateSafeAudioUrl(rawUrl: string): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!hostname) return null;
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    return null;
+  }
+  if (PRIVATE_IPV4_PREFIXES.some((re) => re.test(hostname))) {
+    return null;
+  }
+  if (
+    hostname === '::1' ||
+    hostname === '::' ||
+    hostname.startsWith('fc') ||
+    hostname.startsWith('fd') ||
+    hostname.startsWith('fe80')
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+async function downloadAudioUrl(
+  rawUrl: string,
+  fetchImpl: typeof fetch,
+): Promise<{ buffer: Buffer } | { status: number; error: string }> {
+  const safeUrl = validateSafeAudioUrl(rawUrl);
+  if (!safeUrl) {
+    return { status: 400, error: 'Invalid or unsafe audioUrl: HTTPS public URL required' };
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(safeUrl.toString(), {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch audioUrl';
+    const isTimeout = message.includes('Timeout') || message.includes('aborted');
+    return { status: isTimeout ? 504 : 502, error: `Failed to fetch audioUrl: ${message}` };
+  }
+
+  if (!response.ok) {
+    return { status: 502, error: `Upstream audioUrl returned HTTP ${response.status}` };
+  }
+
+  const contentLengthHeader = response.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_AUDIO_FILE_SIZE) {
+      return { status: 413, error: 'Audio payload exceeds maximum permitted size of 20MB' };
+    }
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  if (buffer.length > MAX_AUDIO_FILE_SIZE) {
+    return { status: 413, error: 'Audio payload exceeds maximum permitted size of 20MB' };
+  }
+
+  return { buffer };
+}
+
+async function extractAudioBuffer(
   body: unknown,
   queryLang: string | undefined,
-  contentType?: string,
-): { buffer: Buffer; language: string } | { status: number; error: string } {
+  contentType: string | undefined,
+  fetchImpl: typeof fetch,
+): Promise<{ buffer: Buffer; language: string } | { status: number; error: string }> {
   if (Buffer.isBuffer(body)) {
     if (contentType && /^multipart\/form-data/i.test(contentType)) {
       return extractMultipartAudio(body, contentType, queryLang);
@@ -153,14 +245,26 @@ function extractAudioBuffer(
   if (!body || typeof body !== 'object') {
     return {
       status: 400,
-      error: 'Unsupported request body: send binary audio, multipart/form-data, or JSON { audio }',
+      error:
+        'Unsupported request body: send binary audio, multipart/form-data, or JSON { audio | audioUrl }',
     };
   }
 
   const jsonBody = body as JsonTranscribeBody;
+  if (typeof jsonBody.audioUrl === 'string' && jsonBody.audioUrl.trim().length > 0) {
+    const downloaded = await downloadAudioUrl(jsonBody.audioUrl.trim(), fetchImpl);
+    if ('error' in downloaded) {
+      return downloaded;
+    }
+    return {
+      buffer: downloaded.buffer,
+      language: resolveLanguage(jsonBody.language, queryLang),
+    };
+  }
+
   const rawAudio = jsonBody.audio ?? jsonBody.audioBase64;
   if (typeof rawAudio !== 'string' || rawAudio.trim().length === 0) {
-    return { status: 400, error: 'Missing base64 audio payload' };
+    return { status: 400, error: 'Missing base64 audio or audioUrl payload' };
   }
 
   const stripped = rawAudio.replace(/^data:[^;]+;base64,/, '').trim();
@@ -264,10 +368,11 @@ export async function b2bTranscribeRoutes(
       let tempFilePath: string | null = null;
 
       try {
-        const extracted = extractAudioBuffer(
+        const extracted = await extractAudioBuffer(
           request.body,
           request.query.language,
           request.headers['content-type'],
+          options?.fetchImpl ?? fetch,
         );
         if ('error' in extracted) {
           return reply.code(extracted.status).send({ ok: false, error: extracted.error });
@@ -283,11 +388,13 @@ export async function b2bTranscribeRoutes(
         await writeFile(tempFilePath, audioBuffer);
 
         const result = await getSpeechService().transcribe(tempFilePath);
+        const isCached = Boolean(result.cached);
+        void reply.header('X-Cache-Hit', isCached ? 'true' : 'false');
         return {
           ok: true,
           text: result.rawTranscript,
           language: extracted.language,
-          cached: Boolean(result.cached),
+          cached: isCached,
         };
       } catch (err) {
         request.log.error({ err }, 'B2B transcription failed');

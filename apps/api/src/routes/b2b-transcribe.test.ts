@@ -374,11 +374,89 @@ describe('POST /api/v1/b2b/transcribe', () => {
     });
 
     expect(res.statusCode).toBe(200);
+    expect(res.headers['x-cache-hit']).toBe('false');
     expect(JSON.parse(res.body)).toEqual({
       ok: true,
       text: 'Multipart transcription ok',
       language: 'en',
       cached: false,
+    });
+  });
+
+  it('rejects unsafe/private audioUrl (SSRF guard) with 400', async () => {
+    const app = Fastify();
+    await app.register(b2bTranscribeRoutes, {
+      speechService: { transcribe: vi.fn() },
+    });
+
+    const unsafeUrls = [
+      'http://example.com/audio.ogg',
+      'https://127.0.0.1/audio.ogg',
+      'https://169.254.169.254/latest/meta-data',
+      'https://10.0.0.5/voice.ogg',
+      'https://localhost/voice.ogg',
+    ];
+
+    for (const audioUrl of unsafeUrls) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/b2b/transcribe',
+        headers: {
+          'content-type': 'application/json',
+          'x-internal-service-key': TEST_SERVICE_KEY,
+        },
+        payload: { audioUrl },
+      });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it('downloads public HTTPS audioUrl and returns X-Cache-Hit header', async () => {
+    const mockFetch = vi.fn(async () => {
+      const ogg = makeOggBuffer('remote-ogg');
+      return new Response(new Uint8Array(ogg), {
+        status: 200,
+        headers: { 'content-length': String(ogg.length) },
+      });
+    });
+
+    const mockService = {
+      transcribe: vi.fn().mockResolvedValue({
+        rawTranscript: 'Remote URL transcription',
+        normalizedTranscript: 'remote url transcription',
+        status: 'ok' as const,
+        processingTimeMs: 12,
+        cached: true,
+      }),
+    };
+
+    const app = Fastify();
+    await app.register(b2bTranscribeRoutes, {
+      speechService: mockService,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/b2b/transcribe',
+      headers: {
+        'content-type': 'application/json',
+        'x-internal-service-key': TEST_SERVICE_KEY,
+      },
+      payload: {
+        audioUrl: 'https://cdn.example.com/voice.ogg',
+        language: 'ru',
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['x-cache-hit']).toBe('true');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(res.body)).toEqual({
+      ok: true,
+      text: 'Remote URL transcription',
+      language: 'ru',
+      cached: true,
     });
   });
 });

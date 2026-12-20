@@ -1,4 +1,5 @@
 export { closeDb, getDb } from './db.js';
+export { type PaymentEventMeta, recordProcessedCharge } from './payment-events.js';
 export {
   cleanupExpiredSessions,
   countTodaySessions,

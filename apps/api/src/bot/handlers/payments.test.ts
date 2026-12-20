@@ -6,6 +6,7 @@ const { mockUpsertUser } = vi.hoisted(() => ({
 
 vi.mock('@speech/sessions', () => ({
   upsertUser: mockUpsertUser,
+  recordProcessedCharge: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('../../log.js', () => ({
@@ -44,13 +45,59 @@ describe('speech payment handler idempotency', () => {
       },
     };
 
-    await handlers.message(msg);
-    await handlers.message(msg);
+    await handlers.message?.(msg);
+    await handlers.message?.(msg);
 
     expect(mockUpsertUser).toHaveBeenCalledTimes(1);
     expect(mockUpsertUser).toHaveBeenCalledWith({
       telegramUserId: 42,
       plan: 'premium',
     });
+  });
+
+  it('delegates idempotency to injected persistent chargeStore across restarts', async () => {
+    const claimed = new Set<string>();
+    const chargeStore = {
+      tryClaim: vi.fn(async (chargeId: string) => {
+        if (claimed.has(chargeId)) return false;
+        claimed.add(chargeId);
+        return true;
+      }),
+    };
+
+    const handlersA: Record<string, (arg: unknown) => Promise<void>> = {};
+    registerPaymentHandlers(
+      {
+        on: (event: string, fn: (arg: unknown) => Promise<void>) => {
+          handlersA[event] = fn;
+        },
+      } as never,
+      { chargeStore },
+    );
+
+    const handlersB: Record<string, (arg: unknown) => Promise<void>> = {};
+    registerPaymentHandlers(
+      {
+        on: (event: string, fn: (arg: unknown) => Promise<void>) => {
+          handlersB[event] = fn;
+        },
+      } as never,
+      { chargeStore },
+    );
+
+    const msg = {
+      successful_payment: {
+        telegram_payment_charge_id: 'tg_charge_persisted_1',
+        invoice_payload: 'premium_99_1700000000',
+        currency: 'XTR',
+        total_amount: 50,
+      },
+    };
+
+    await handlersA.message?.(msg);
+    await handlersB.message?.(msg);
+
+    expect(chargeStore.tryClaim).toHaveBeenCalledTimes(2);
+    expect(mockUpsertUser).toHaveBeenCalledTimes(1);
   });
 });
