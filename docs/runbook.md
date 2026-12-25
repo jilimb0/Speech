@@ -20,6 +20,7 @@
 | `AI_API_KEY` | No | — | LLM inference API key |
 | `AI_MODEL` | No | `gpt-4o-mini` | LLM model for AI speech coach |
 | `CORS_ORIGIN` | No | — | Allowed CORS origin |
+| `INTERNAL_SERVICE_KEY` | No* | — | Key that other services send to `/api/v1/b2b/transcribe` (required for that route) |
 | `LOG_LEVEL` | No | `info` | Fastify log level |
 | `SENTRY_DSN` | No | — | Sentry error tracking DSN |
 | `NODE_ENV` | No | — (`production` in `docker-compose.yml`) | `production` always refuses the dev login below |

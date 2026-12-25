@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  DEFAULT_LANGUAGE,
   FasterWhisperProvider,
   InMemoryTranscriptionCache,
   SpeechService,
@@ -12,12 +13,11 @@ export const MAX_AUDIO_FILE_SIZE = 20 * 1024 * 1024; // 20MB limit (ADR-0002)
 const MAX_JSON_BODY_SIZE = 30 * 1024 * 1024; // Accommodates 20MB base64-encoded JSON payload
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (ADR-0001)
 const TRANSCRIBE_TIMEOUT_MS = 30_000; // 30s (ADR-0001)
-const DEFAULT_LANGUAGE = 'ru';
 
 type AudioFormat = 'ogg' | 'wav' | 'mp3' | 'm4a' | 'flac';
 
 export interface B2bSpeechService {
-  transcribe(audioFilePath: string): Promise<TranscriptionResult>;
+  transcribe(audioFilePath: string, language: string): Promise<TranscriptionResult>;
 }
 
 export interface B2bTranscribeRouteOptions {
@@ -72,6 +72,11 @@ function resolveLanguage(bodyLang: unknown, queryLang: string | undefined): stri
   if (!candidate) return DEFAULT_LANGUAGE;
   const trimmed = candidate.trim();
   return /^[a-zA-Z]{2,5}(-[a-zA-Z]{2,4})?$/.test(trimmed) ? trimmed : DEFAULT_LANGUAGE;
+}
+
+/** Whisper knows two-letter codes only: `en-US` becomes `en`. */
+function toWhisperLanguage(language: string): string {
+  return (language.split('-')[0] ?? language).toLowerCase();
 }
 
 const HEADER_DELIMITER = Buffer.from('\r\n\r\n');
@@ -184,6 +189,24 @@ export function validateSafeAudioUrl(rawUrl: string): URL | null {
   return parsed;
 }
 
+/** Returns null as soon as the body grows over the limit, without reading the rest. */
+async function readWithinLimit(response: Response): Promise<Buffer | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > MAX_AUDIO_FILE_SIZE) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function toDownloadError(err: unknown): { status: number; error: string } {
+  const message = err instanceof Error ? err.message : 'Failed to fetch audioUrl';
+  const isTimeout = /timeout|aborted/i.test(message);
+  return { status: isTimeout ? 504 : 502, error: `Failed to fetch audioUrl: ${message}` };
+}
+
 async function downloadAudioUrl(
   rawUrl: string,
   fetchImpl: typeof fetch,
@@ -201,9 +224,7 @@ async function downloadAudioUrl(
       signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to fetch audioUrl';
-    const isTimeout = message.includes('Timeout') || message.includes('aborted');
-    return { status: isTimeout ? 504 : 502, error: `Failed to fetch audioUrl: ${message}` };
+    return toDownloadError(err);
   }
 
   if (!response.ok) {
@@ -218,13 +239,14 @@ async function downloadAudioUrl(
     }
   }
 
-  const arrayBuffer = await response.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  if (buffer.length > MAX_AUDIO_FILE_SIZE) {
-    return { status: 413, error: 'Audio payload exceeds maximum permitted size of 20MB' };
+  try {
+    const buffer = await readWithinLimit(response);
+    return buffer
+      ? { buffer }
+      : { status: 413, error: 'Audio payload exceeds maximum permitted size of 20MB' };
+  } catch (err) {
+    return toDownloadError(err);
   }
-
-  return { buffer };
 }
 
 async function extractAudioBuffer(
@@ -382,7 +404,7 @@ export async function b2bTranscribeRoutes(
         }
 
         const result = await withTempAudioFile('b2b', audioBuffer, validation.format, (path) =>
-          getSpeechService().transcribe(path),
+          getSpeechService().transcribe(path, toWhisperLanguage(extracted.language)),
         );
         const isCached = Boolean(result.cached);
         void reply.header('X-Cache-Hit', isCached ? 'true' : 'false');

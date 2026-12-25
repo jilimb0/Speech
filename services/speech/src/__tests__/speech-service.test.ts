@@ -129,4 +129,18 @@ describe('SpeechService', () => {
       'Transcription timed out after 50ms',
     );
   });
+
+  it('keeps the transcripts of one recording in two languages apart', async () => {
+    const provider = createMockProvider();
+    const service = new SpeechService(provider, new InMemoryTranscriptionCache());
+    const buffer = Buffer.from('same audio');
+
+    await service.transcribeBuffer(buffer, 'ogg', 'en');
+    const inRussian = await service.transcribeBuffer(buffer, 'ogg', 'ru');
+    const byDefault = await service.transcribeBuffer(buffer);
+
+    expect(inRussian.cached).toBeUndefined();
+    expect(byDefault.cached).toBe(true);
+    expect(vi.mocked(provider.transcribe).mock.calls.map((call) => call[1])).toEqual(['en', 'ru']);
+  });
 });

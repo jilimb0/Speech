@@ -12,8 +12,11 @@ export interface TranscriptionResult {
   cached?: boolean;
 }
 
+export const DEFAULT_LANGUAGE = 'ru';
+
 export interface SpeechRecognitionProvider {
-  transcribe(audioFilePath: string): Promise<TranscriptionResult>;
+  /** `language` is an ISO 639-1 code. */
+  transcribe(audioFilePath: string, language: string): Promise<TranscriptionResult>;
 }
 
 export interface TranscriptionCache {
@@ -114,13 +117,21 @@ export class SpeechService {
     });
   }
 
-  async transcribe(audioFilePath: string): Promise<TranscriptionResult> {
-    let audioHash: string | null = null;
+  /** One recording gives different text in different languages, so the key names both (ADR-0001). */
+  private buildCacheKey(audioHash: string, language: string): string {
+    return `${audioHash}:${language}`;
+  }
+
+  async transcribe(
+    audioFilePath: string,
+    language = DEFAULT_LANGUAGE,
+  ): Promise<TranscriptionResult> {
+    let cacheKey: string | null = null;
 
     if (this.cache) {
       try {
-        audioHash = await this.computeAudioHash(audioFilePath);
-        const cached = await this.cache.get(audioHash);
+        cacheKey = this.buildCacheKey(await this.computeAudioHash(audioFilePath), language);
+        const cached = await this.cache.get(cacheKey);
         if (cached) {
           return {
             ...cached,
@@ -134,20 +145,27 @@ export class SpeechService {
       }
     }
 
-    const result = await this.withTimeout(this.provider.transcribe(audioFilePath), this.timeoutMs);
+    const result = await this.withTimeout(
+      this.provider.transcribe(audioFilePath, language),
+      this.timeoutMs,
+    );
 
-    if (this.cache && audioHash && result.status !== 'failed') {
-      await this.cache.set(audioHash, result);
+    if (this.cache && cacheKey && result.status !== 'failed') {
+      await this.cache.set(cacheKey, result);
     }
 
     return result;
   }
 
-  async transcribeBuffer(buffer: Buffer, fileExt = 'ogg'): Promise<TranscriptionResult> {
-    const audioHash = this.computeAudioHashFromBuffer(buffer);
+  async transcribeBuffer(
+    buffer: Buffer,
+    fileExt = 'ogg',
+    language = DEFAULT_LANGUAGE,
+  ): Promise<TranscriptionResult> {
+    const cacheKey = this.buildCacheKey(this.computeAudioHashFromBuffer(buffer), language);
 
     if (this.cache) {
-      const cached = await this.cache.get(audioHash);
+      const cached = await this.cache.get(cacheKey);
       if (cached) {
         return {
           ...cached,
@@ -158,10 +176,10 @@ export class SpeechService {
     }
 
     const result = await withTempAudioFile('buffer', buffer, fileExt, (path) =>
-      this.withTimeout(this.provider.transcribe(path), this.timeoutMs),
+      this.withTimeout(this.provider.transcribe(path, language), this.timeoutMs),
     );
     if (this.cache && result.status !== 'failed') {
-      await this.cache.set(audioHash, result);
+      await this.cache.set(cacheKey, result);
     }
     return result;
   }

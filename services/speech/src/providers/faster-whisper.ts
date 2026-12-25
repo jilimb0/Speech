@@ -11,7 +11,7 @@ export class FasterWhisperProvider implements SpeechRecognitionProvider {
     this.timeoutMs = options?.timeoutMs ?? 30_000;
   }
 
-  async transcribe(audioFilePath: string): Promise<TranscriptionResult> {
+  async transcribe(audioFilePath: string, language: string): Promise<TranscriptionResult> {
     const startTime = Date.now();
 
     const chunks: Buffer[] = [];
@@ -23,7 +23,7 @@ export class FasterWhisperProvider implements SpeechRecognitionProvider {
 
     const formData = new FormData();
     formData.append('file', blob, 'audio.ogg');
-    formData.append('language', 'ru');
+    formData.append('language', language);
 
     const response = await fetch(`${this.serviceUrl}/transcribe`, {
       method: 'POST',

@@ -1,7 +1,8 @@
 import { parseAndValidateInitData, type TelegramUser } from '@tgwrapper/core/tma';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-const DEV_TELEGRAM_USER_ID = 387147568;
+/** Belongs to no real person. */
+const DEV_TELEGRAM_USER_ID = 1;
 
 declare module 'fastify' {
   interface FastifyRequest {

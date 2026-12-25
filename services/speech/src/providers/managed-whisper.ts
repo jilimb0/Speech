@@ -17,7 +17,7 @@ export class ManagedWhisperProvider implements SpeechRecognitionProvider {
     this.timeoutMs = options?.timeoutMs ?? 30_000;
   }
 
-  async transcribe(audioFilePath: string): Promise<TranscriptionResult> {
+  async transcribe(audioFilePath: string, language: string): Promise<TranscriptionResult> {
     const startTime = Date.now();
 
     const formData = new FormData();
@@ -33,7 +33,7 @@ export class ManagedWhisperProvider implements SpeechRecognitionProvider {
 
     formData.append('file', blob, 'audio.ogg');
     formData.append('model', 'whisper-1');
-    formData.append('language', 'ru');
+    formData.append('language', language);
     formData.append('response_format', 'json');
 
     const response = await fetch(this.apiUrl, {

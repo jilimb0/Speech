@@ -1,6 +1,7 @@
 export { FasterWhisperProvider } from './providers/faster-whisper.js';
 export { ManagedWhisperProvider } from './providers/managed-whisper.js';
 export {
+  DEFAULT_LANGUAGE,
   InMemoryTranscriptionCache,
   type SpeechRecognitionProvider,
   SpeechService,

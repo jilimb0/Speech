@@ -459,4 +459,80 @@ describe('POST /api/v1/b2b/transcribe', () => {
       cached: true,
     });
   });
+
+  it('passes the requested language to the transcription, without its region', async () => {
+    const transcribe = vi.fn().mockResolvedValue({
+      rawTranscript: 'Hello there, how are you?',
+      normalizedTranscript: 'hello there how are you',
+      status: 'ok' as const,
+      processingTimeMs: 1,
+    });
+    const app = Fastify();
+    await app.register(b2bTranscribeRoutes, { speechService: { transcribe } });
+
+    for (const language of ['en-US', undefined]) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/b2b/transcribe',
+        headers: { 'x-internal-service-key': TEST_SERVICE_KEY },
+        payload: { audio: makeOggBuffer().toString('base64'), language },
+      });
+    }
+
+    expect(transcribe.mock.calls.map((call) => call[1])).toEqual(['en', 'ru']);
+  });
+
+  it('stops an audioUrl download without a declared size at the 20MB limit', async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    chunk.set(makeOggBuffer());
+    let sentChunks = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sentChunks += 1;
+        if (sentChunks > 40) controller.close();
+        else controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const app = Fastify();
+    await app.register(b2bTranscribeRoutes, {
+      speechService: { transcribe: vi.fn() },
+      fetchImpl: (async () => new Response(endless)) as typeof fetch,
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/b2b/transcribe',
+      headers: { 'x-internal-service-key': TEST_SERVICE_KEY },
+      payload: { audioUrl: 'https://cdn.example.com/endless.ogg' },
+    });
+
+    expect(res.statusCode).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(sentChunks).toBeLessThan(25);
+  });
+
+  it('answers with an error when the audioUrl download breaks off', async () => {
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error('socket closed'));
+      },
+    });
+    const app = Fastify();
+    await app.register(b2bTranscribeRoutes, {
+      speechService: { transcribe: vi.fn() },
+      fetchImpl: (async () => new Response(broken)) as typeof fetch,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/b2b/transcribe',
+      headers: { 'x-internal-service-key': TEST_SERVICE_KEY },
+      payload: { audioUrl: 'https://cdn.example.com/broken.ogg' },
+    });
+    expect(res.statusCode).toBe(502);
+    expect(JSON.parse(res.body).error).toContain('Failed to fetch audioUrl');
+  });
 });

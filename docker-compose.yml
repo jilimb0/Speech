@@ -62,6 +62,8 @@ services:
       # "X-Telegram-Init-Data: dev" sign in without Telegram, so never enable it on a reachable host.
       NODE_ENV: ${NODE_ENV:-production}
       DEV_MODE: ${DEV_MODE:-false}
+      # Shared with the services that call /api/v1/b2b/transcribe. Empty: that route answers 500.
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://jilimb0.github.io}
       HOST: "0.0.0.0"
       PORT: "3000"
