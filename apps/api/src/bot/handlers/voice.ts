@@ -1,6 +1,3 @@
-import { rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { analyzeFillers, calculateScore, generateAiCoach } from '@speech/analysis';
 import {
   countTodaySessions,
@@ -14,10 +11,12 @@ import {
   InMemoryTranscriptionCache,
   ManagedWhisperProvider,
   SpeechService,
+  withTempAudioFile,
 } from '@speech/speech';
 import type { BotClient, Message } from '@tgwrapper/core';
 import { config } from '../../config.js';
 import { log } from '../../log.js';
+import { PREMIUM_PLANS } from '../../premium-plans.js';
 import { getApiClient, TELEGRAM_FILE_BASE } from '../telegram-api.js';
 
 export interface VoiceMessage {
@@ -111,7 +110,7 @@ function isValidAudioBuffer(buf: Buffer): boolean {
   return false;
 }
 
-async function downloadVoice(fileId: string): Promise<string> {
+async function downloadVoice(fileId: string): Promise<Buffer> {
   const api = getApiClient();
   const fileInfo = (await api.callApiUnsafe('getFile', { file_id: fileId })) as {
     result?: GetFileResult;
@@ -132,9 +131,7 @@ async function downloadVoice(fileId: string): Promise<string> {
     throw new Error('Downloaded file does not match any recognized audio format headers');
   }
 
-  const tempPath = join(tmpdir(), `speech_${Date.now()}_${fileId}.ogg`);
-  await writeFile(tempPath, buffer);
-  return tempPath;
+  return buffer;
 }
 
 async function deleteStatusMessage(chatId: number, messageId: number): Promise<void> {
@@ -144,12 +141,6 @@ async function deleteStatusMessage(chatId: number, messageId: number): Promise<v
 }
 
 const processingChats = new Set<number>();
-
-function isRateLimited(chatId: number): boolean {
-  if (processingChats.has(chatId)) return true;
-  processingChats.add(chatId);
-  return false;
-}
 
 async function resolveUser(telegramUserId: number | undefined, msg: Message) {
   if (!telegramUserId) return null;
@@ -172,101 +163,113 @@ async function processAndSendResults(
   user: Awaited<ReturnType<typeof resolveUser>>,
   statusMessageId: number,
 ) {
-  let tempFilePath: string | null = null;
+  const audio = await downloadVoice(voice.file_id);
+  const transcription = await withTempAudioFile('voice', audio, 'ogg', (path) =>
+    speechService.transcribe(path),
+  );
 
-  try {
-    tempFilePath = await downloadVoice(voice.file_id);
+  if (transcription.status === 'failed' || transcription.rawTranscript.length < 5) {
+    await deleteStatusMessage(chatId, statusMessageId);
+    await bot.sendMessage(
+      chatId,
+      'Не удалось нормально разобрать запись. Попробуй в более тихом месте.',
+    );
+    return;
+  }
 
-    const transcription = await speechService.transcribe(tempFilePath);
+  const analysis = analyzeFillers({
+    normalizedTranscript: transcription.normalizedTranscript,
+    audioDurationSec: durationSec,
+    segments: transcription.segments,
+  });
 
-    if (transcription.status === 'failed' || transcription.rawTranscript.length < 5) {
-      await deleteStatusMessage(chatId, statusMessageId);
-      await bot.sendMessage(
-        chatId,
-        'Не удалось нормально разобрать запись. Попробуй в более тихом месте.',
-      );
-      return;
-    }
+  const scoring = calculateScore({
+    audioDurationSec: durationSec,
+    totalFillers: analysis.totalFillers,
+    fillersPerMinute: analysis.fillersPerMinute,
+    wordsPerMinute: analysis.wordsPerMinute,
+    speechRate: analysis.speechRate,
+    topFillers: analysis.topFillers,
+    repeatedWords: analysis.repeatedWords,
+    pauseMetrics: analysis.pauseMetrics,
+  });
 
-    const analysis = analyzeFillers({
-      normalizedTranscript: transcription.normalizedTranscript,
-      audioDurationSec: durationSec,
-      segments: transcription.segments,
-    });
-
-    const scoring = calculateScore({
-      audioDurationSec: durationSec,
-      totalFillers: analysis.totalFillers,
-      fillersPerMinute: analysis.fillersPerMinute,
+  const aiCoach = await generateAiCoach(
+    {
+      topFillers: analysis.topFillers,
       wordsPerMinute: analysis.wordsPerMinute,
       speechRate: analysis.speechRate,
-      topFillers: analysis.topFillers,
-      repeatedWords: analysis.repeatedWords,
       pauseMetrics: analysis.pauseMetrics,
-    });
+      transcriptSnippet: transcription.rawTranscript,
+    },
+    {
+      baseUrl: config.aiBaseUrl,
+      apiKey: config.aiApiKey,
+      model: config.aiModel,
+    },
+  );
 
-    const aiCoach = await generateAiCoach(
-      {
-        topFillers: analysis.topFillers,
+  const session = user
+    ? await createSession({
+        userId: user.id,
+        audioDurationSec: durationSec,
+        rawTranscript: transcription.rawTranscript,
+        normalizedTranscript: transcription.normalizedTranscript,
+        transcriptionStatus: transcription.status,
+        totalWords: analysis.totalWords,
+        totalFillers: analysis.totalFillers,
+        fillersPerMinute: analysis.fillersPerMinute,
         wordsPerMinute: analysis.wordsPerMinute,
         speechRate: analysis.speechRate,
+        topFillers: analysis.topFillers,
+        repeatedWords: analysis.repeatedWords,
+        sessionScore: scoring.sessionScore,
+        summaryText: scoring.summaryText,
+        advice: scoring.advice,
         pauseMetrics: analysis.pauseMetrics,
-        transcriptSnippet: transcription.rawTranscript,
-      },
-      {
-        baseUrl: config.aiBaseUrl,
-        apiKey: config.aiApiKey,
-        model: config.aiModel,
-      },
-    );
+        exercises: aiCoach.exercises,
+      })
+    : null;
 
-    const session = user
-      ? await createSession({
-          userId: user.id,
-          audioDurationSec: durationSec,
-          rawTranscript: transcription.rawTranscript,
-          normalizedTranscript: transcription.normalizedTranscript,
-          transcriptionStatus: transcription.status,
-          totalWords: analysis.totalWords,
-          totalFillers: analysis.totalFillers,
-          fillersPerMinute: analysis.fillersPerMinute,
-          wordsPerMinute: analysis.wordsPerMinute,
-          speechRate: analysis.speechRate,
-          topFillers: analysis.topFillers,
-          repeatedWords: analysis.repeatedWords,
-          sessionScore: scoring.sessionScore,
-          summaryText: scoring.summaryText,
-          advice: scoring.advice,
-          pauseMetrics: analysis.pauseMetrics,
-          exercises: aiCoach.exercises,
-        })
-      : null;
+  await deleteStatusMessage(chatId, statusMessageId);
 
-    await deleteStatusMessage(chatId, statusMessageId);
-
-    await bot.sendMessage(chatId, buildReport(durationSec, analysis, scoring, aiCoach), {
-      parse_mode: 'Markdown',
-      reply_markup: session
-        ? {
-            inline_keyboard: [
-              [
-                {
-                  text: '📊 Открыть в Mini App',
-                  web_app: { url: `${config.webAppUrl}#/session/${session.id}` },
-                },
-              ],
+  await bot.sendMessage(chatId, buildReport(durationSec, analysis, scoring, aiCoach), {
+    parse_mode: 'Markdown',
+    reply_markup: session
+      ? {
+          inline_keyboard: [
+            [
+              {
+                text: '📊 Открыть в Mini App',
+                web_app: { url: `${config.webAppUrl}#/session/${session.id}` },
+              },
             ],
-          }
-        : undefined,
-    });
-  } finally {
-    if (tempFilePath) {
-      await rm(tempFilePath, { force: true }).catch(() => {});
-    }
-  }
+          ],
+        }
+      : undefined,
+  });
 }
 
 export async function handleVoiceMessage(
+  bot: BotClient,
+  msg: Message,
+  voice: VoiceMessage,
+): Promise<void> {
+  const chatId = msg.chat.id;
+  if (processingChats.has(chatId)) {
+    await bot.sendMessage(chatId, 'Предыдущее сообщение ещё обрабатывается. Подожди немного.');
+    return;
+  }
+
+  processingChats.add(chatId);
+  try {
+    await checkAndAnalyzeVoice(bot, msg, voice);
+  } finally {
+    processingChats.delete(chatId);
+  }
+}
+
+async function checkAndAnalyzeVoice(
   bot: BotClient,
   msg: Message,
   voice: VoiceMessage,
@@ -277,11 +280,6 @@ export async function handleVoiceMessage(
 
   const fromUser = msg.from as { id?: number } | undefined;
   const telegramUserId = fromUser?.id;
-
-  if (isRateLimited(chatId)) {
-    await bot.sendMessage(chatId, 'Предыдущее сообщение ещё обрабатывается. Подожди немного.');
-    return;
-  }
 
   if (durationSec < config.minAudioDurationSec) {
     await bot.sendMessage(
@@ -324,11 +322,16 @@ export async function handleVoiceMessage(
   ) {
     await bot.sendMessage(
       chatId,
-      `На бесплатном тарифе доступно ${config.freeDailySessionLimit} анализа в день. Оформи Pro подписку командой /pro (всего 50 Stars) для безлимита или возвращайся завтра!`,
+      `На бесплатном тарифе доступно ${config.freeDailySessionLimit} анализа в день. Оформи Pro подписку командой /pro (всего ${PREMIUM_PLANS.monthly.amount} Stars) для безлимита или возвращайся завтра!`,
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '⭐ Оформить Pro (50 Stars)', callback_data: 'buy_pro' }],
+            [
+              {
+                text: `⭐ Оформить Pro (${PREMIUM_PLANS.monthly.amount} Stars)`,
+                callback_data: 'buy_pro',
+              },
+            ],
             [{ text: '📊 Открыть историю', web_app: { url: config.webAppUrl } }],
           ],
         },
@@ -349,7 +352,5 @@ export async function handleVoiceMessage(
     await deleteStatusMessage(chatId, statusMessageId);
     await bot.sendMessage(chatId, 'Ошибка при обработке записи. Попробуй ещё раз чуть позже.');
     log.error({ err: error }, 'Voice processing failed');
-  } finally {
-    processingChats.delete(chatId);
   }
 }

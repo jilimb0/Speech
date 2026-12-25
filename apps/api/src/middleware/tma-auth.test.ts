@@ -40,8 +40,39 @@ describe('TMA Auth Middleware', () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it('allows dev bypass in development when initData is dev', async () => {
+  const devLoginStatus = async (env: Record<string, string | undefined>): Promise<number> => {
+    for (const name of ['NODE_ENV', 'DEV_MODE', 'ALLOW_DEV_AUTH_BYPASS']) delete process.env[name];
+    Object.assign(process.env, { TELEGRAM_BOT_TOKEN: 'test:token', ...env });
+    const app = Fastify();
+    await registerTmaAuth(app);
+    app.get('/protected', async (req) => ({ user: req.telegramUserId }));
+    const headers = { 'x-telegram-init-data': 'dev' };
+    return (await app.inject({ method: 'GET', url: '/protected', headers })).statusCode;
+  };
+
+  it('refuses the dev login unless DEV_MODE=true is set explicitly', async () => {
+    expect(await devLoginStatus({ NODE_ENV: 'development' })).toBe(401);
+    expect(await devLoginStatus({ NODE_ENV: 'development', ALLOW_DEV_AUTH_BYPASS: 'true' })).toBe(
+      401,
+    );
+    expect(await devLoginStatus({})).toBe(401);
+    expect(await devLoginStatus({ NODE_ENV: 'test' })).toBe(401);
+    expect(await devLoginStatus({ DEV_MODE: 'true' })).toBe(200);
+  });
+
+  it('refuses the dev login in production even with DEV_MODE=true', async () => {
+    expect(
+      await devLoginStatus({
+        NODE_ENV: 'production',
+        DEV_MODE: 'true',
+        ALLOW_DEV_AUTH_BYPASS: 'true',
+      }),
+    ).toBe(401);
+  });
+
+  it('allows dev bypass in development when DEV_MODE is on and initData is dev', async () => {
     process.env.NODE_ENV = 'development';
+    process.env.DEV_MODE = 'true';
     const app = Fastify();
     await registerTmaAuth(app);
     app.get('/protected', async (req) => ({ user: req.telegramUserId }));

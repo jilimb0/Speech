@@ -1,11 +1,11 @@
 # ADR-0002: Perimeter TMA HMAC Authentication and Strict Magic-Bytes Audio Validation
 
-**Status:** Accepted  
-**Date:** 2026-11-02  
-**Deciders:** Core Engineering Team  
-**Applies-To:** `apps/api/src/middleware/tma-auth.ts`, `apps/api/src/bot/handlers/voice.ts`  
-**Supersedes:** None  
-**Overrides-Global:** None  
+**Status:** Accepted
+**Date:** 2026-11-02
+**Deciders:** Core Engineering Team
+**Applies-To:** `apps/api/src/middleware/tma-auth.ts`, `apps/api/src/bot/handlers/voice.ts`
+**Supersedes:** None
+**Overrides-Global:** None
 
 ## Y-Summary
 In the context of the Fastify API perimeter and Telegram voice webhook handlers, facing unauthorized access via development bypass leaks and malicious non-audio binary uploads, we decided for mandatory HMAC-SHA256 TMA auth verification with an unconditional production dev-bypass ban, coupled with 20MB file size limits and magic-bytes inspection for audio formats (OGG, WAV, MP3, MP4/M4A, FLAC), to achieve zero unauthenticated API access in production and robust perimeter filtering, accepting minimal CPU header parsing overhead.
@@ -20,7 +20,7 @@ The Speech API accepts Telegram Mini App requests via Fastify and voice messages
 
 ## Imperative Constraints for AI Agents (MUST / MUST NOT)
 - **MUST:** Enforce HMAC-SHA256 signature verification on all non-public API routes using @tgwrapper/core/tma.
-- **MUST:** Strictly reject initData === 'dev' or dev bypass tokens whenever NODE_ENV === 'production'.
+- **MUST:** Strictly reject initData === 'dev' or dev bypass tokens whenever NODE_ENV === 'production', and elsewhere unless DEV_MODE === 'true' is set explicitly, in automated tests too. NODE_ENV alone (development, test) MUST NOT enable the bypass.
 - **MUST:** Validate audio file payloads against container magic bytes (OGG 'OggS', WAV 'RIFF', MP3 'ID3'/sync frame, MP4/M4A 'ftyp', FLAC 'fLaC') and enforce max size of 20MB before scheduling transcription.
 - **MUST NOT:** MUST NOT permit mock authentication bypasses in production environments under any header or query configuration.
 - **MUST NOT:** MUST NOT pass unvalidated or non-audio binary buffers to Whisper transcription services.

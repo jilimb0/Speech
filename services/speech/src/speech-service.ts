@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import type { AudioSegment, TranscriptionStatus } from '@speech/shared';
+import { withTempAudioFile } from './temp-audio.js';
 
 export interface TranscriptionResult {
   rawTranscript: string;
@@ -158,17 +157,12 @@ export class SpeechService {
       }
     }
 
-    const tempPath = join(tmpdir(), `speech-${Date.now()}-${audioHash.slice(0, 8)}.${fileExt}`);
-    await writeFile(tempPath, buffer);
-
-    try {
-      const result = await this.withTimeout(this.provider.transcribe(tempPath), this.timeoutMs);
-      if (this.cache && result.status !== 'failed') {
-        await this.cache.set(audioHash, result);
-      }
-      return result;
-    } finally {
-      await rm(tempPath, { force: true });
+    const result = await withTempAudioFile('buffer', buffer, fileExt, (path) =>
+      this.withTimeout(this.provider.transcribe(path), this.timeoutMs),
+    );
+    if (this.cache && result.status !== 'failed') {
+      await this.cache.set(audioHash, result);
     }
+    return result;
   }
 }

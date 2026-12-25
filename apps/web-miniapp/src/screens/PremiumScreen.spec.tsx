@@ -8,6 +8,7 @@ describe('PremiumScreen', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     delete window.Telegram;
+    vi.spyOn(api, 'getPrices').mockResolvedValue({ monthly: 75, vip: 300 });
   });
 
   it('renders checkout CTA with tracking attributes and calls Telegram openInvoice', async () => {
@@ -59,5 +60,27 @@ describe('PremiumScreen', () => {
       expect(createInvoiceSpy).toHaveBeenCalledWith('monthly');
       expect(openInvoice).toHaveBeenCalledWith('https://t.me/$test-invoice', expect.any(Function));
     });
+  });
+
+  it('shows the prices of the server for both plans', async () => {
+    render(
+      <MemoryRouter>
+        <PremiumScreen />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('75 ⭐')).toBeDefined();
+    expect(screen.getByText('300 ⭐')).toBeDefined();
+  });
+
+  it('shows no number when the prices cannot be loaded', async () => {
+    vi.spyOn(api, 'getPrices').mockRejectedValue(new Error('offline'));
+    render(
+      <MemoryRouter>
+        <PremiumScreen />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(api.getPrices).toHaveBeenCalled());
+    expect(screen.queryByText(/\d+ ⭐/)).toBeNull();
+    expect(screen.getByTestId('premium-checkout-button')).toHaveProperty('disabled', false);
   });
 });

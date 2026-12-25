@@ -20,7 +20,7 @@ export function registerCallbackRouter(bot: BotClient): void {
       await bot.answerCallbackQuery(query.id);
       if (query.message) {
         const { handlePro } = await import('../handlers/commands.js');
-        await handlePro(bot, query.message);
+        await handlePro(bot, query.message, query.from.id);
       }
       return;
     }

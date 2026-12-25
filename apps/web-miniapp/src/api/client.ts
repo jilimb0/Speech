@@ -41,6 +41,8 @@ export const api = {
 
   getProgress: () => apiFetch<ProgressSummary>('/api/progress/summary'),
 
+  getPrices: () => apiFetch<Record<'monthly' | 'vip', number>>('/api/payments/prices'),
+
   createInvoice: (plan: 'monthly' | 'vip' = 'monthly') =>
     apiFetch<{ link: string }>('/api/payments/create-invoice', {
       method: 'POST',

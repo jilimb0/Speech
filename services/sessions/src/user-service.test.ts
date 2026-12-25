@@ -38,6 +38,41 @@ describe('getUserByTelegramId', () => {
   });
 });
 
+describe('paid period', () => {
+  const readPlan = async (plan: string, paidUntil: Date | null | undefined): Promise<unknown> => {
+    mockSql.mockResolvedValueOnce([
+      {
+        id: 'u1',
+        telegram_user_id: 12345,
+        username: null,
+        first_name: null,
+        plan,
+        paid_until: paidUntil,
+        first_seen_at: new Date(),
+        last_seen_at: new Date(),
+        custom_filler_list: [],
+      },
+    ]);
+    return (await getUserByTelegramId(12345))?.plan;
+  };
+  const past = new Date(Date.now() - 1000);
+  const future = new Date(Date.now() + 60_000);
+
+  it('ends premium at paid_until', async () => {
+    expect(await readPlan('premium', future)).toBe('premium');
+    expect(await readPlan('premium', past)).toBe('free');
+  });
+
+  it('keeps premium that has no end date', async () => {
+    expect(await readPlan('premium', null)).toBe('premium');
+    expect(await readPlan('premium', undefined)).toBe('premium');
+  });
+
+  it('does not end early access', async () => {
+    expect(await readPlan('early_access', past)).toBe('early_access');
+  });
+});
+
 describe('getUserById', () => {
   it('returns null for non-existent user', async () => {
     mockSql.mockResolvedValueOnce([]);

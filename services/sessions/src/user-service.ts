@@ -1,12 +1,15 @@
 import type { CreateUserInput, User } from '@speech/shared';
 import { getDb } from './db.js';
+import { getEffectivePlan } from './paid-period.js';
 
 interface UserRow {
   id: string;
   telegram_user_id: number;
   username: string | null;
   first_name: string | null;
-  plan: string;
+  plan: User['plan'];
+  /** Missing until migration 004 or the first payment adds the column. */
+  paid_until?: Date | null;
   first_seen_at: Date;
   last_seen_at: Date;
   custom_filler_list: string[];
@@ -18,7 +21,7 @@ function rowToUser(row: UserRow): User {
     telegramUserId: row.telegram_user_id,
     username: row.username,
     firstName: row.first_name,
-    plan: row.plan as User['plan'],
+    plan: getEffectivePlan({ plan: row.plan, paidUntil: row.paid_until ?? null }, new Date()),
     firstSeenAt: row.first_seen_at,
     lastSeenAt: row.last_seen_at,
     customFillerList: row.custom_filler_list ?? [],

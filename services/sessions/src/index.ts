@@ -1,7 +1,12 @@
 export { closeDb, getDb } from './db.js';
-export { type PaymentEventMeta, recordProcessedCharge } from './payment-events.js';
+export type { PaidPeriod } from './paid-period.js';
 export {
-  cleanupExpiredSessions,
+  type CreditResult,
+  creditPremiumPayment,
+  hasUnlimitedAccess,
+  type PremiumPayment,
+} from './payment-events.js';
+export {
   countTodaySessions,
   createSession,
   getProgressSummary,

@@ -1,4 +1,4 @@
-import { updateUserPlan, upsertUser } from '@speech/sessions';
+import { upsertUser } from '@speech/sessions';
 import type { BotClient, Message } from '@tgwrapper/core';
 import { handleHelp, handleHistory, handlePro, handleStart } from '../handlers/commands.js';
 import { handleVoiceMessage, type VoiceMessage } from '../handlers/voice.js';
@@ -20,7 +20,12 @@ function getFromUser(msg: Message): { id: number; username?: string; first_name?
   return f as { id: number; username?: string; first_name?: string };
 }
 
-async function routeText(bot: BotClient, msg: Message, text: string): Promise<void> {
+async function routeText(
+  bot: BotClient,
+  msg: Message,
+  text: string,
+  fromId: number,
+): Promise<void> {
   const t = text.trim();
   if (t === '/start' || t.startsWith('/start ')) {
     await handleStart(bot, msg);
@@ -35,7 +40,7 @@ async function routeText(bot: BotClient, msg: Message, text: string): Promise<vo
     return;
   }
   if (t === '/pro' || t === '/buy') {
-    await handlePro(bot, msg);
+    await handlePro(bot, msg, fromId);
     return;
   }
   await bot.sendMessage(
@@ -46,6 +51,9 @@ async function routeText(bot: BotClient, msg: Message, text: string): Promise<vo
 
 export function registerMessageRouter(bot: BotClient): void {
   bot.on('message', async (msg: Message) => {
+    // Оплату целиком обрабатывает handlers/payments.ts
+    if (msg.successful_payment) return;
+
     const from = getFromUser(msg);
     if (!from) return;
 
@@ -55,24 +63,9 @@ export function registerMessageRouter(bot: BotClient): void {
       firstName: from.first_name ?? null,
     }).catch(() => {});
 
-    // Обработка успешного платежа через Telegram Stars
-    const payment = (msg as { successful_payment?: { total_amount: number; currency: string } })
-      .successful_payment;
-    if (payment) {
-      await updateUserPlan(from.id, 'premium').catch((err) =>
-        console.error('Failed to upgrade user plan:', err),
-      );
-      await bot.sendMessage(
-        msg.chat.id,
-        '🎉 *Оплата получена! Подписка Speech Pro активирована.*\n\nТеперь у тебя безлимитный анализ речи и расширенные упражнения от ИИ-коуча.',
-        { parse_mode: 'Markdown' },
-      );
-      return;
-    }
-
     const text = getText(msg);
     if (text) {
-      await routeText(bot, msg, text);
+      await routeText(bot, msg, text, from.id);
       return;
     }
 

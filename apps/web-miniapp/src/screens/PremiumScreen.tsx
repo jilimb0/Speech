@@ -1,6 +1,6 @@
 import { Badge, Button, Card, Text } from '@ui-construction-library/core';
 import { SparklesIcon } from '@ui-construction-library/icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { BackButton } from '../components/BackButton.js';
 import { PageHeader } from '../components/PageHeader.js';
@@ -11,6 +11,12 @@ export function PremiumScreen() {
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'vip'>('monthly');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prices, setPrices] = useState<Record<'monthly' | 'vip', number> | null>(null);
+
+  useEffect(() => {
+    // Without prices the screen still works: Telegram shows the amount before the payment.
+    api.getPrices().then(setPrices, () => setPrices(null));
+  }, []);
 
   async function handleBuy() {
     setLoading(true);
@@ -88,7 +94,7 @@ export function PremiumScreen() {
             <div className="flex justify-between items-start mb-1">
               <Text className="text-xs font-medium text-[var(--tg-theme-hint-color)]">30 дней</Text>
               <Badge variant="default" className="text-[10px]">
-                50 ⭐
+                {prices ? `${prices.monthly} ⭐` : '⭐'}
               </Badge>
             </div>
             <Text className="text-lg font-bold leading-none mb-1">Speech Pro</Text>
@@ -108,7 +114,7 @@ export function PremiumScreen() {
             <div className="flex justify-between items-start mb-1">
               <Text className="text-xs font-medium text-[var(--tg-theme-hint-color)]">1 год</Text>
               <Badge variant="warning" className="text-[10px]">
-                250 ⭐
+                {prices ? `${prices.vip} ⭐` : '⭐'}
               </Badge>
             </div>
             <Text className="text-lg font-bold leading-none mb-1">VIP Год</Text>
@@ -127,7 +133,7 @@ export function PremiumScreen() {
         >
           {loading
             ? t.premium.buying
-            : `Оплатить ${selectedPlan === 'monthly' ? '50' : '250'} ⭐ через Telegram Stars`}
+            : `Оплатить ${prices ? `${prices[selectedPlan]} ` : ''}⭐ через Telegram Stars`}
         </Button>
         {error && <Text className="text-xs text-center text-[#ff3b30]">{error}</Text>}
       </section>

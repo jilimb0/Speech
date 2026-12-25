@@ -7,3 +7,9 @@ export {
   type TranscriptionCache,
   type TranscriptionResult,
 } from './speech-service.js';
+export {
+  isAbandonedTempAudio,
+  TEMP_AUDIO_KINDS,
+  type TempAudioKind,
+  withTempAudioFile,
+} from './temp-audio.js';

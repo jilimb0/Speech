@@ -1,12 +1,10 @@
 import crypto from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   FasterWhisperProvider,
   InMemoryTranscriptionCache,
   SpeechService,
   type TranscriptionResult,
+  withTempAudioFile,
 } from '@speech/speech';
 import type { FastifyInstance } from 'fastify';
 
@@ -365,7 +363,6 @@ export async function b2bTranscribeRoutes(
     { bodyLimit: MAX_JSON_BODY_SIZE },
     async (request, reply) => {
       let audioBuffer: Buffer | null = null;
-      let tempFilePath: string | null = null;
 
       try {
         const extracted = await extractAudioBuffer(
@@ -384,10 +381,9 @@ export async function b2bTranscribeRoutes(
           return reply.code(validation.status).send({ ok: false, error: validation.error });
         }
 
-        tempFilePath = join(tmpdir(), `b2b-speech-${crypto.randomUUID()}.${validation.format}`);
-        await writeFile(tempFilePath, audioBuffer);
-
-        const result = await getSpeechService().transcribe(tempFilePath);
+        const result = await withTempAudioFile('b2b', audioBuffer, validation.format, (path) =>
+          getSpeechService().transcribe(path),
+        );
         const isCached = Boolean(result.cached);
         void reply.header('X-Cache-Hit', isCached ? 'true' : 'false');
         return {
@@ -402,9 +398,6 @@ export async function b2bTranscribeRoutes(
         return reply.code(status).send({ ok: false, error: message });
       } finally {
         audioBuffer?.fill(0);
-        if (tempFilePath) {
-          await rm(tempFilePath, { force: true }).catch(() => {});
-        }
       }
     },
   );

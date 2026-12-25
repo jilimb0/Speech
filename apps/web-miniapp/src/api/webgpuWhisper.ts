@@ -32,6 +32,9 @@ export function selectWhisperBackend(params: {
 
 /**
  * Creates a client-side WebGPU Whisper transcriber with automatic fallback to server ASR.
+ *
+ * NOT WIRED IN: nothing in the app calls this, and no ASR runtime is installed to supply
+ * `loadPipeline`. All audio is transcribed on the server. The open task is in ROADMAP.md.
  */
 export function createWebGpuWhisperTranscriber(options: WebGpuWhisperOptions) {
   const modelId = options.modelId ?? 'onnx-community/whisper-tiny';

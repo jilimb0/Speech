@@ -58,7 +58,10 @@ services:
       SPEECH_PROVIDER: faster-whisper
       FASTER_WHISPER_URL: http://http-bridge:8000
       WEB_APP_URL: ${WEB_APP_URL:-https://jilimb0.github.io/Speech/}
-      DEV_MODE: 'true'
+      # Production by default. Outside production DEV_MODE=true lets the header
+      # "X-Telegram-Init-Data: dev" sign in without Telegram, so never enable it on a reachable host.
+      NODE_ENV: ${NODE_ENV:-production}
+      DEV_MODE: ${DEV_MODE:-false}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://jilimb0.github.io}
       HOST: "0.0.0.0"
       PORT: "3000"

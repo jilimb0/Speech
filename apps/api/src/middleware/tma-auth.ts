@@ -34,9 +34,10 @@ function isB2bServiceRoute(url: string): boolean {
 
 function shouldAllowDevBypass(initData: string | undefined): boolean {
   if (process.env.NODE_ENV === 'production') return false;
-  if (process.env.NODE_ENV === 'test') return true;
-  const isDev = process.env.NODE_ENV === 'development' || process.env.DEV_MODE === 'true';
-  return isDev && (initData === 'dev' || process.env.ALLOW_DEV_AUTH_BYPASS === 'true');
+  return (
+    process.env.DEV_MODE === 'true' &&
+    (initData === 'dev' || process.env.ALLOW_DEV_AUTH_BYPASS === 'true')
+  );
 }
 
 /**

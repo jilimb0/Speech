@@ -1,5 +1,12 @@
+import { hasUnlimitedAccess } from '@speech/sessions';
 import type { BotClient, Message } from '@tgwrapper/core';
 import { config } from '../../config.js';
+import {
+  ALREADY_UNLIMITED_TEXT,
+  buildInvoicePayload,
+  PREMIUM_CURRENCY,
+  PREMIUM_PLANS,
+} from '../../premium-plans.js';
 
 export async function handleStart(bot: BotClient, msg: Message): Promise<void> {
   await bot.sendMessage(
@@ -30,21 +37,25 @@ export async function handleHistory(bot: BotClient, msg: Message): Promise<void>
   });
 }
 
-export async function handlePro(bot: BotClient, msg: Message): Promise<void> {
-  const from = msg.from as { id?: number } | undefined;
-  if (!from?.id) return;
+/** buyerId comes from the caller: a message under a button was sent by the bot itself. */
+export async function handlePro(bot: BotClient, msg: Message, buyerId: number): Promise<void> {
+  const { title, amount } = PREMIUM_PLANS.monthly;
 
   const { getApiClient } = await import('../telegram-api.js');
   const api = getApiClient();
 
   try {
+    if (await hasUnlimitedAccess(buyerId)) {
+      await bot.sendMessage(msg.chat.id, ALREADY_UNLIMITED_TEXT);
+      return;
+    }
     await api.callApiUnsafe('sendInvoice', {
       chat_id: msg.chat.id,
-      title: 'Speech Pro (30 дней)',
+      title,
       description: 'Безлимитный анализ речи, расширенный персональный ИИ-коучинг и метрики пауз',
-      payload: `pro_user_${from.id}_${Date.now()}`,
-      currency: 'XTR',
-      prices: [{ label: 'Подписка Speech Pro', amount: 50 }],
+      payload: buildInvoicePayload(buyerId, 'monthly'),
+      currency: PREMIUM_CURRENCY,
+      prices: [{ label: 'Подписка Speech Pro', amount }],
     });
   } catch (error) {
     console.error('Failed to send Stars invoice:', error);
