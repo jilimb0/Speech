@@ -2,7 +2,7 @@ name: Deploy to Pi — check
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'apps/api/**'
       - 'packages/shared/**'
