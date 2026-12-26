@@ -7,7 +7,7 @@ const { sessions, callApi } = vi.hoisted(() => ({
     getUserByTelegramId: vi.fn(async () => ({ id: 'u1', plan: 'free' })),
     upsertUser: vi.fn(),
   },
-  callApi: vi.fn(async (_method: string, _params: Record<string, unknown>) => ({ result: {} })),
+  callApi: vi.fn(async (_method: string, _params: Record<string, unknown>) => ({})),
 }));
 
 vi.mock('@speech/sessions', () => sessions);

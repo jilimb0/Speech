@@ -29,7 +29,7 @@ export async function paymentRoutes(app: FastifyInstance): Promise<void> {
         : 'Безлимитный доступ ко всем функциям анализа речи, включая неограниченные сессии и расширенную статистику.';
 
     const api = getApiClient();
-    const invoice = await api.callApiUnsafe<{ result: string }>('createInvoiceLink', {
+    const link = await api.callApiUnsafe<string>('createInvoiceLink', {
       title,
       description,
       payload: buildInvoicePayload(request.telegramUserId, planId),
@@ -38,6 +38,6 @@ export async function paymentRoutes(app: FastifyInstance): Promise<void> {
       provider_token: '',
     });
 
-    return { ok: true, data: { link: invoice.result } };
+    return { ok: true, data: { link } };
   });
 }

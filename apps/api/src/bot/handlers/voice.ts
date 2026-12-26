@@ -112,10 +112,10 @@ function isValidAudioBuffer(buf: Buffer): boolean {
 
 async function downloadVoice(fileId: string): Promise<Buffer> {
   const api = getApiClient();
-  const fileInfo = (await api.callApiUnsafe('getFile', { file_id: fileId })) as {
-    result?: GetFileResult;
-  };
-  const filePath = fileInfo.result?.file_path;
+  // ApiClient returns the content of Telegram's `result`, not the whole answer.
+  const { file_path: filePath } = await api.callApiUnsafe<GetFileResult>('getFile', {
+    file_id: fileId,
+  });
   if (!filePath) throw new Error('No file_path from Telegram API');
 
   const fileUrl = `${TELEGRAM_FILE_BASE}/${filePath}`;
@@ -340,11 +340,13 @@ async function checkAndAnalyzeVoice(
     return;
   }
 
-  const statusResult = (await api.callApiUnsafe('sendMessage', {
-    chat_id: chatId,
-    text: 'Слушаю запись и ищу слова-паразиты, повторы и общий темп речи…',
-  })) as { result?: SendMessageResult };
-  const statusMessageId = statusResult.result?.message_id ?? 0;
+  const { message_id: statusMessageId } = await api.callApiUnsafe<SendMessageResult>(
+    'sendMessage',
+    {
+      chat_id: chatId,
+      text: 'Слушаю запись и ищу слова-паразиты, повторы и общий темп речи…',
+    },
+  );
 
   try {
     await processAndSendResults(bot, chatId, durationSec, voice, user, statusMessageId);

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { hasUnlimitedAccess, callApi } = vi.hoisted(() => ({
   hasUnlimitedAccess: vi.fn(async () => false),
-  callApi: vi.fn(async () => ({ result: 'https://t.me/$link' })),
+  callApi: vi.fn(async () => 'https://t.me/$link'),
 }));
 
 vi.mock('@speech/sessions', () => ({ hasUnlimitedAccess }));
