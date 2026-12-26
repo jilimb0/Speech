@@ -34,11 +34,23 @@ interface SendMessageResult {
   message_id: number;
 }
 
+/**
+ * The Raspberry Pi needs about 1.8 s for each second of speech, and a recording can last 90 s.
+ * Keep it below the bridge's own limit (`services/http-bridge/Dockerfile`) and the 300 s after
+ * which Node's fetch gives up on a server that has not answered (ADR-0001).
+ */
+const VOICE_TRANSCRIBE_TIMEOUT_MS = 240_000;
+
 const speechProvider =
-  config.speechProvider === 'managed' ? new ManagedWhisperProvider() : new FasterWhisperProvider();
+  config.speechProvider === 'managed'
+    ? new ManagedWhisperProvider()
+    : new FasterWhisperProvider({ timeoutMs: VOICE_TRANSCRIBE_TIMEOUT_MS });
 
 const transcriptionCache = new InMemoryTranscriptionCache();
-const speechService = new SpeechService(speechProvider, transcriptionCache);
+const speechService = new SpeechService(speechProvider, {
+  cache: transcriptionCache,
+  timeoutMs: VOICE_TRANSCRIBE_TIMEOUT_MS,
+});
 
 const RATE_LABELS: Record<string, string> = {
   slow: 'медленный 🐢',
@@ -344,7 +356,7 @@ async function checkAndAnalyzeVoice(
     'sendMessage',
     {
       chat_id: chatId,
-      text: 'Слушаю запись и ищу слова-паразиты, повторы и общий темп речи…',
+      text: 'Слушаю запись и ищу слова-паразиты, повторы и общий темп речи. Это может занять пару минут…',
     },
   );
 

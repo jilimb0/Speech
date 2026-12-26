@@ -12,7 +12,7 @@ Speech — Russian filler-word detector and AI speech coach Telegram Mini App (`
 
 ## 3. Structural Invariants
 - Raw microphone and voice audio buffers must never be persisted after transcription completes (`ADR-0001`).
-- Transcription requests in `services/speech/src/speech-service.ts` use `SHA-256(audioBuffer + language + model)` content deduplication (7-day cache TTL) and a 30s `AbortController` timeout with 3 Full-Jitter retries.
+- Transcription requests in `services/speech/src/speech-service.ts` use `SHA-256(audioBuffer + language + model)` content deduplication (7-day cache TTL) and an `AbortController` timeout (30s; 240s for bot voice messages on the Raspberry Pi) with 3 Full-Jitter retries.
 - Audio uploads enforce a 20 MB limit and container magic-bytes validation (OGG, WAV, MP3, MP4/M4A, FLAC) (`ADR-0002`).
 - Non-public API endpoints require `@tgwrapper/core` HMAC-SHA256 Telegram Mini App `initData` verification with unconditional dev-bypass rejection when `NODE_ENV === 'production'` (`ADR-0002`).
 

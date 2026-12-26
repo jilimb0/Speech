@@ -1,7 +1,8 @@
 import { ApiClient } from '@tgwrapper/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { sessions, transcribe, log, telegram } = vi.hoisted(() => ({
+const { sessions, transcribe, log, telegram, limits } = vi.hoisted(() => ({
+  limits: [] as (number | undefined)[],
   sessions: {
     countTodaySessions: vi.fn(async () => 0),
     createSession: vi.fn(async () => ({ id: 's1' })),
@@ -15,11 +16,18 @@ const { sessions, transcribe, log, telegram } = vi.hoisted(() => ({
 
 vi.mock('@speech/sessions', () => sessions);
 vi.mock('@speech/speech', () => ({
-  FasterWhisperProvider: class {},
+  FasterWhisperProvider: class {
+    constructor(options?: { timeoutMs?: number }) {
+      limits.push(options?.timeoutMs);
+    }
+  },
   ManagedWhisperProvider: class {},
   InMemoryTranscriptionCache: class {},
   SpeechService: class {
     transcribe = transcribe;
+    constructor(_provider: unknown, options?: { timeoutMs?: number }) {
+      limits.push(options?.timeoutMs);
+    }
   },
   withTempAudioFile: (
     _kind: string,
@@ -72,6 +80,14 @@ describe('voice message processing', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('gives the Raspberry Pi enough time for a 90 s recording, within the 300 s of the bridge', () => {
+    expect(limits).toHaveLength(2);
+    for (const limit of limits) {
+      expect(limit).toBeGreaterThan(90_000 * 1.8);
+      expect(limit).toBeLessThan(300_000);
+    }
+  });
 
   it('downloads the file, saves the analysis and replaces the status message with the report', async () => {
     const text = 'ну вот как бы это проверка записи';

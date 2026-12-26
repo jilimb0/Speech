@@ -20,7 +20,8 @@ In the context of speech-to-text transcription (`services/speech/**`, `apps/**`)
 
 ## Imperative Constraints for AI Agents (MUST / MUST NOT)
 - **MUST:** Hash incoming audio payloads with `SHA-256(audioBuffer + language + model)` in `transcribeBuffer` (`services/speech/src/speech-service.ts`) and check the 7-day transcription cache before calling Whisper.
-- **MUST:** Enforce strict MIME type validation, file size limits, and a 30,000ms `AbortController` timeout with 3 Full-Jitter retries on `429/503` responses.
+- **MUST:** Enforce strict MIME type validation, file size limits, and an `AbortController` timeout with 3 Full-Jitter retries on `429/503` responses: 30,000ms for managed Whisper and the B2B route, 240,000ms for bot voice messages on self-hosted `faster-whisper` (amended 2026-12-26).
+- **MUST NOT:** Await a voice message inside the polling loop. It takes updates one by one, and a `pre_checkout_query` must be answered within 10 seconds or the payment fails.
 - **MUST NOT:** Never persist raw microphone or voice audio buffers to disk or database after transcription completes.
 - **MUST:** Write temporary audio only via `withTempAudioFile` (`services/speech/src/temp-audio.ts`); the hourly cleanup knows only the names defined there.
 - **MUST NOT:** Never delete `sessions` rows on a retention timer. Zero retention covers raw audio only; history and progress statistics are built from the analysed sessions.
@@ -33,7 +34,8 @@ In the context of speech-to-text transcription (`services/speech/**`, `apps/**`)
 
 ## Consequences & Trade-offs
 - **Positive:** Instant deduplicated transcriptions and zero raw audio leakage surface.
-- **Negative / Cost:** Long recordings must be chunked so each segment completes within the 30s timeout window.
+- **Negative / Cost:** B2B recordings must be short enough to complete within the 30s timeout window.
+- **Amended 2026-12-26:** The Raspberry Pi took 32.5s for an 18s voice message, so the 30s limit rejected ordinary recordings. A restart loses the voice messages in progress; the user sends them again.
 
 ## Verification Gate
 - **Check Command:** `pnpm test && pnpm lint`

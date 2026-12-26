@@ -1,5 +1,6 @@
 import { upsertUser } from '@speech/sessions';
 import type { BotClient, Message } from '@tgwrapper/core';
+import { log } from '../../log.js';
 import { handleHelp, handleHistory, handlePro, handleStart } from '../handlers/commands.js';
 import { handleVoiceMessage, type VoiceMessage } from '../handlers/voice.js';
 
@@ -71,7 +72,10 @@ export function registerMessageRouter(bot: BotClient): void {
 
     const voice = getVoice(msg);
     if (voice) {
-      await handleVoiceMessage(bot, msg, voice);
+      // Not awaited: polling takes updates one by one, and a payment must be answered within 10 s.
+      void handleVoiceMessage(bot, msg, voice).catch((err: unknown) => {
+        log.error({ err }, 'Voice message handler failed');
+      });
       return;
     }
 
