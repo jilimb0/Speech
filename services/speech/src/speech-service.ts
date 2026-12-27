@@ -26,6 +26,9 @@ export interface TranscriptionCache {
   clear?(): Promise<void>;
 }
 
+/** Recognised text can be private, so it stays only for quick repeats (ADR-0001). */
+export const TRANSCRIPT_TTL_MS = 24 * 60 * 60 * 1000;
+
 export interface SpeechServiceOptions {
   cache?: TranscriptionCache;
   timeoutMs?: number;
@@ -36,32 +39,35 @@ export interface SpeechServiceOptions {
  * Защищает от повторных затрат на Whisper API при повторной обработке аудио.
  */
 export class InMemoryTranscriptionCache implements TranscriptionCache {
-  private readonly store = new Map<string, { result: TranscriptionResult; expiresAt: number }>();
+  private readonly store = new Map<
+    string,
+    { result: TranscriptionResult; timer: ReturnType<typeof setTimeout> }
+  >();
 
   constructor(
-    private readonly ttlMs: number = 24 * 60 * 60 * 1000,
+    private readonly ttlMs: number = TRANSCRIPT_TTL_MS,
     private readonly maxSize: number = 1000,
   ) {}
 
   async get(hash: string): Promise<TranscriptionResult | null> {
-    const entry = this.store.get(hash);
-    if (!entry) return null;
-    if (Date.now() > entry.expiresAt) {
-      this.store.delete(hash);
-      return null;
-    }
-    return entry.result;
+    return this.store.get(hash)?.result ?? null;
+  }
+
+  private erase(hash: string): void {
+    clearTimeout(this.store.get(hash)?.timer);
+    this.store.delete(hash);
   }
 
   async set(hash: string, result: TranscriptionResult): Promise<void> {
+    this.erase(hash);
     if (this.store.size >= this.maxSize) {
       const oldestKey = this.store.keys().next().value;
-      if (oldestKey) this.store.delete(oldestKey);
+      if (oldestKey) this.erase(oldestKey);
     }
-    this.store.set(hash, {
-      result,
-      expiresAt: Date.now() + this.ttlMs,
-    });
+    /* A timer, because a check on reading would keep text that nobody asks for again */
+    const timer = setTimeout(() => this.erase(hash), this.ttlMs);
+    timer.unref();
+    this.store.set(hash, { result, timer });
   }
 
   async has(hash: string): Promise<boolean> {
@@ -69,7 +75,7 @@ export class InMemoryTranscriptionCache implements TranscriptionCache {
   }
 
   async clear(): Promise<void> {
-    this.store.clear();
+    for (const hash of [...this.store.keys()]) this.erase(hash);
   }
 }
 

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpeechRecognitionProvider, TranscriptionResult } from '../speech-service.js';
-import { InMemoryTranscriptionCache, SpeechService } from '../speech-service.js';
+import { InMemoryTranscriptionCache, SpeechService, TRANSCRIPT_TTL_MS } from '../speech-service.js';
 
 function createMockProvider(): SpeechRecognitionProvider {
   return {
@@ -142,5 +142,58 @@ describe('SpeechService', () => {
     expect(inRussian.cached).toBeUndefined();
     expect(byDefault.cached).toBe(true);
     expect(vi.mocked(provider.transcribe).mock.calls.map((call) => call[1])).toEqual(['en', 'ru']);
+  });
+});
+
+describe('InMemoryTranscriptionCache', () => {
+  const result = {
+    rawTranscript: 'coffee five euros',
+    normalizedTranscript: 'coffee five euros',
+    status: 'ok' as const,
+    processingTimeMs: 1,
+  };
+  const countEntries = (cache: InMemoryTranscriptionCache): number =>
+    (cache as unknown as { store: Map<string, unknown> }).store.size;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps recognised text for one day', () => {
+    expect(TRANSCRIPT_TTL_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('erases text when its time is over, also when nobody asks for it again', async () => {
+    const cache = new InMemoryTranscriptionCache();
+    await cache.set('a', result);
+    vi.advanceTimersByTime(TRANSCRIPT_TTL_MS - 1);
+    expect(await cache.get('a')).toEqual(result);
+    vi.advanceTimersByTime(1);
+    expect(countEntries(cache)).toBe(0);
+  });
+
+  it('counts the time from the last storing', async () => {
+    const cache = new InMemoryTranscriptionCache(1000);
+    await cache.set('a', result);
+    vi.advanceTimersByTime(600);
+    await cache.set('a', result);
+    vi.advanceTimersByTime(600);
+    expect(await cache.has('a')).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect(countEntries(cache)).toBe(0);
+  });
+
+  it('drops the oldest text when it is full and leaves no timers behind', async () => {
+    const cache = new InMemoryTranscriptionCache(1000, 2);
+    await cache.set('a', result);
+    await cache.set('b', result);
+    await cache.set('c', result);
+    expect(await cache.has('a')).toBe(false);
+    expect(await cache.has('c')).toBe(true);
+    await cache.clear();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

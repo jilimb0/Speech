@@ -11,7 +11,6 @@ import type { FastifyInstance } from 'fastify';
 
 export const MAX_AUDIO_FILE_SIZE = 20 * 1024 * 1024; // 20MB limit (ADR-0002)
 const MAX_JSON_BODY_SIZE = 30 * 1024 * 1024; // Accommodates 20MB base64-encoded JSON payload
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (ADR-0001)
 const TRANSCRIBE_TIMEOUT_MS = 30_000; // 30s (ADR-0001)
 
 type AudioFormat = 'ogg' | 'wav' | 'mp3' | 'm4a' | 'flac';
@@ -329,7 +328,7 @@ export async function b2bTranscribeRoutes(
     if (options?.speechService) return options.speechService;
     if (!defaultSpeechService) {
       const provider = new FasterWhisperProvider({ timeoutMs: TRANSCRIBE_TIMEOUT_MS });
-      const cache = new InMemoryTranscriptionCache(CACHE_TTL_MS);
+      const cache = new InMemoryTranscriptionCache();
       defaultSpeechService = new SpeechService(provider, {
         cache,
         timeoutMs: TRANSCRIBE_TIMEOUT_MS,

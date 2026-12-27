@@ -5,7 +5,7 @@
 ## Shipped (`v0.1.0`)
 
 - [x] **Monorepo Architecture:** `@speech/api` (Fastify 5 + `@tgwrapper/core` webhook), `@speech/bot` (polling), `@speech/web-miniapp` (React 19 + Vite 8 + `@ui-construction-library/*`), `@speech/analysis`, `@speech/sessions`, `@speech/speech`, `@speech/shared`, and `services/http-bridge`.
-- [x] **Dual STT & Resilience (`ADR-0001`):** Managed OpenAI Whisper + self-hosted `faster-whisper` (Raspberry Pi + Tailscale Funnel), `SHA-256(audioBuffer + language + model)` 7-day deduplication cache, 30s `AbortController` timeout with Full Jitter retries, and zero raw audio buffer retention.
+- [x] **Dual STT & Resilience (`ADR-0001`):** Managed OpenAI Whisper + self-hosted `faster-whisper` (Raspberry Pi + Tailscale Funnel), `SHA-256(audioBuffer + language + model)` 1-day deduplication cache, 30s `AbortController` timeout with Full Jitter retries, and zero raw audio buffer retention.
 - [x] **Perimeter Security (`ADR-0002`):** Mandatory HMAC-SHA256 TMA `initData` auth (dev bypass banned in production), 20 MB upload cap, and container magic-bytes validation (`OGG`, `WAV`, `MP3`, `MP4/M4A`, `FLAC`).
 - [x] **Russian/English Filler Analysis & AI Coach:** Filler dictionary (`services/analysis`), WPM speech-rate scoring (20–100 scale), AI Coach recommendations, Telegram Stars monetization, and B2B transcription endpoint.
 

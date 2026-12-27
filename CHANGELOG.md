@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Recognised text is kept for 1 day instead of 7 (`ADR-0001`):** it is now erased on time, also when the same recording does not come again.
+
 ## 0.1.0 (2026-11-19)
 
 ### Added
