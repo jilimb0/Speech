@@ -91,7 +91,13 @@ function buildReport(
     exerciseText = `\n\n🎯 *Упражнение от коуча:*\n*${firstExercise.title}*\n${firstExercise.description}${firstExercise.practiceText ? `\n_Тренировка: ${firstExercise.practiceText}_` : ''}`;
   }
 
-  return `*Результат анализа*\n\n⏱ Длительность: ${durationSec} сек\n🔤 Слов-паразитов: ${analysis.totalFillers}\n📌 Чаще всего: ${topFillersText}\n🎙 Темп: ${rateLabel}${pausesText}\n${scoreEmoji(scoring.sessionScore)} Оценка: ${scoring.sessionScore}/100\n\n💡 ${scoring.advice}${exerciseText}`;
+  let cleanSpeechText = '';
+  if (analysis.profanityCount && analysis.profanityCount > 0) {
+    const masked = analysis.topProfanity?.map((p) => `«${p.filler}» (${p.count})`).join(', ') ?? '';
+    cleanSpeechText = `\n🧼 Clean Speech: ${analysis.profanityCount}${masked ? ` (${masked})` : ''}`;
+  }
+
+  return `*Результат анализа*\n\n⏱ Длительность: ${durationSec} сек\n🔤 Слов-паразитов: ${analysis.totalFillers}\n📌 Чаще всего: ${topFillersText}\n🎙 Темп: ${rateLabel}${pausesText}${cleanSpeechText}\n${scoreEmoji(scoring.sessionScore)} Оценка: ${scoring.sessionScore}/100\n\n💡 ${scoring.advice}${exerciseText}`;
 }
 
 const MAX_AUDIO_FILE_SIZE = 20 * 1024 * 1024; // 20MB limit
@@ -193,6 +199,7 @@ async function processAndSendResults(
     normalizedTranscript: transcription.normalizedTranscript,
     audioDurationSec: durationSec,
     segments: transcription.segments,
+    mode: 'combined',
   });
 
   const scoring = calculateScore({
@@ -204,6 +211,9 @@ async function processAndSendResults(
     topFillers: analysis.topFillers,
     repeatedWords: analysis.repeatedWords,
     pauseMetrics: analysis.pauseMetrics,
+    mode: analysis.mode,
+    profanityCount: analysis.profanityCount,
+    profanityPerMinute: analysis.profanityPerMinute,
   });
 
   const aiCoach = await generateAiCoach(

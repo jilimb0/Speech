@@ -1,4 +1,4 @@
-export type Language = 'ru' | 'en';
+export type Language = 'ru' | 'uk' | 'en';
 
 interface LanguageDictionary {
   multi: readonly string[];
@@ -27,8 +27,14 @@ const EN_FILLERS: LanguageDictionary = {
   ],
 };
 
+const UK_FILLERS: LanguageDictionary = {
+  multi: ['як би', 'це саме', 'загалом', 'тобто', 'ну от', 'ну як би'],
+  single: ['ну', 'коротше', 'тіпа', 'от', 'значить', 'блін', 'ладно', 'власне'],
+};
+
 const DICTIONARIES: Record<Language, LanguageDictionary> = {
   ru: RU_FILLERS,
+  uk: UK_FILLERS,
   en: EN_FILLERS,
 };
 

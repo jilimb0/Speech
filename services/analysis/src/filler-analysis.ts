@@ -3,11 +3,13 @@ import type {
   FillerAnalysisInput,
   FillerAnalysisResult,
   FillerCount,
+  Language,
   PauseMetrics,
   RepeatedWord,
   SpeechRate,
 } from '@speech/shared';
 import { getFillers } from './filler-dictionary.js';
+import { analyzeProfanityTokens } from './profanity-dictionary.js';
 
 const SLOW_WPM_THRESHOLD = 100;
 const FAST_WPM_THRESHOLD = 160;
@@ -69,7 +71,7 @@ function escapeRegex(str: string): string {
 function countFillers(
   normalizedText: string,
   customFillers: string[] = [],
-  language: 'ru' | 'en' = 'ru',
+  language: Language = 'ru',
 ): Map<string, number> {
   const dict = getFillers(language);
   const fillers = [...customFillers, ...dict];
@@ -166,6 +168,7 @@ export function analyzeFillers(input: FillerAnalysisInput): FillerAnalysisResult
     customFillers = [],
     language = 'ru',
     segments,
+    mode = 'fillers',
   } = input;
 
   const normalized = normalizeText(normalizedTranscript);
@@ -176,7 +179,10 @@ export function analyzeFillers(input: FillerAnalysisInput): FillerAnalysisResult
   const wordsPerMinute = durationMinutes > 0 ? Math.round(totalWords / durationMinutes) : 0;
   const speechRate = classifySpeechRate(wordsPerMinute);
 
-  const fillerCounts = countFillers(normalized, customFillers, language);
+  const shouldAnalyzeFillers = mode === 'fillers' || mode === 'combined';
+  const fillerCounts = shouldAnalyzeFillers
+    ? countFillers(normalized, customFillers, language)
+    : new Map<string, number>();
 
   let totalFillers = 0;
   const topFillers: FillerCount[] = [];
@@ -198,7 +204,7 @@ export function analyzeFillers(input: FillerAnalysisInput): FillerAnalysisResult
   const repeatedWords = findRepeatedWords(tokens, fillerTokenSet);
   const pauseMetrics = calculatePauseMetrics(segments);
 
-  return {
+  const baseResult: FillerAnalysisResult = {
     totalWords,
     totalFillers,
     fillersPerMinute,
@@ -208,4 +214,20 @@ export function analyzeFillers(input: FillerAnalysisInput): FillerAnalysisResult
     repeatedWords,
     pauseMetrics,
   };
+
+  if (mode === 'clean-speech' || mode === 'combined') {
+    const { profanityCount, topProfanity } = analyzeProfanityTokens(tokens, language);
+    const profanityPerMinute =
+      durationMinutes > 0 ? Math.round((profanityCount / durationMinutes) * 10) / 10 : 0;
+    return {
+      ...baseResult,
+      mode,
+      profanityCount,
+      profanityPerMinute,
+      topProfanity,
+      isCleanSpeech: profanityCount === 0,
+    };
+  }
+
+  return baseResult;
 }

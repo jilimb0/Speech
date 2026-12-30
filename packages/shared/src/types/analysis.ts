@@ -1,4 +1,4 @@
-import type { FillerCount, Language, RepeatedWord, SpeechRate } from './session.js';
+import type { AnalysisMode, FillerCount, Language, RepeatedWord, SpeechRate } from './session.js';
 
 export interface AudioSegment {
   start: number;
@@ -30,6 +30,7 @@ export interface FillerAnalysisInput {
   customFillers?: string[] | undefined;
   language?: Language | undefined;
   segments?: AudioSegment[] | undefined;
+  mode?: AnalysisMode | undefined;
 }
 
 export interface FillerAnalysisResult {
@@ -41,6 +42,11 @@ export interface FillerAnalysisResult {
   topFillers: FillerCount[];
   repeatedWords: RepeatedWord[];
   pauseMetrics: PauseMetrics;
+  mode?: AnalysisMode | undefined;
+  profanityCount?: number | undefined;
+  profanityPerMinute?: number | undefined;
+  topProfanity?: FillerCount[] | undefined;
+  isCleanSpeech?: boolean | undefined;
 }
 
 export interface ScoringInput {
@@ -52,6 +58,9 @@ export interface ScoringInput {
   topFillers: FillerCount[];
   repeatedWords: RepeatedWord[];
   pauseMetrics?: PauseMetrics | undefined;
+  mode?: AnalysisMode | undefined;
+  profanityCount?: number | undefined;
+  profanityPerMinute?: number | undefined;
 }
 
 export interface ScoringResult {

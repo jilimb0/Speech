@@ -89,6 +89,13 @@ export function SessionDetailScreen() {
       {/* Score block */}
       <div className="flex flex-col items-center py-6 gap-3">
         <ScoreRing score={session.sessionScore} size={128} />
+        {session.isCleanSpeech !== undefined && (
+          <Badge variant={session.isCleanSpeech ? 'success' : 'error'}>
+            {session.isCleanSpeech
+              ? '✨ Clean Speech: без обсценной лексики'
+              : `⚠️ Clean Speech: ${session.profanityCount ?? 0} нарушений`}
+          </Badge>
+        )}
         <Button
           data-testid="session-share-button"
           data-analytics-id="funnel_core_share_result"
@@ -140,6 +147,27 @@ export function SessionDetailScreen() {
                 <Text className="font-medium">«{f.filler}»</Text>
                 <Badge variant="default">
                   {f.count} {t.session.times}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {session.topProfanity && session.topProfanity.length > 0 && (
+        <section className="p-4">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-[var(--tg-theme-hint-color)] mb-3">
+            Clean Speech — обнаружено
+          </Text>
+          <div className="flex flex-col gap-2">
+            {session.topProfanity.map((p) => (
+              <div
+                key={p.filler}
+                className="flex items-center justify-between px-3 py-2.5 bg-[var(--tg-theme-secondary-bg-color)] rounded-xl"
+              >
+                <Text className="font-medium">«{p.filler}»</Text>
+                <Badge variant="error">
+                  {p.count} {t.session.times}
                 </Badge>
               </div>
             ))}

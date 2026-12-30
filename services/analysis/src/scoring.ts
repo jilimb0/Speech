@@ -16,6 +16,9 @@ const SCORE_FLOOR = 20;
 const FPM_PENALTY_PER_UNIT = 8;
 const FPM_FREE_THRESHOLD = 2; // до 2 fpm — без штрафа
 
+// Штраф за нецензурную лексику в режиме Clean Speech
+const PROFANITY_PENALTY_PER_HIT = 12;
+
 // Штраф за слишком быстрый или медленный темп
 const SPEECH_RATE_PENALTY = 5;
 
@@ -38,7 +41,22 @@ function getScoreLabel(score: number): string {
 }
 
 function buildAdvice(input: ScoringInput): string {
-  const { topFillers, speechRate, fillersPerMinute, pauseMetrics } = input;
+  const {
+    topFillers,
+    speechRate,
+    fillersPerMinute,
+    pauseMetrics,
+    mode,
+    profanityCount = 0,
+  } = input;
+
+  if ((mode === 'clean-speech' || mode === 'combined') && profanityCount > 0) {
+    return 'Обнаружена обсценная лексика. Попробуй заменять резкие слова короткой паузой или нейтральным синонимом.';
+  }
+
+  if (mode === 'clean-speech' && profanityCount === 0) {
+    return 'Безупречно чистая речь без нецензурной лексики! Продолжай держать этот стандарт.';
+  }
 
   if (pauseMetrics && pauseMetrics.pauseCount >= 3) {
     return `Замечено ${pauseMetrics.pauseCount} затяжных пауз зависания (до ${pauseMetrics.longestPauseSec} сек). Попробуй заранее формировать мысль перед фразой.`;
@@ -66,13 +84,28 @@ function buildAdvice(input: ScoringInput): string {
 }
 
 export function calculateScore(input: ScoringInput): ScoringResult {
-  const { fillersPerMinute, speechRate, topFillers, totalFillers, pauseMetrics } = input;
+  const {
+    fillersPerMinute,
+    speechRate,
+    topFillers,
+    totalFillers,
+    pauseMetrics,
+    mode = 'fillers',
+    profanityCount = 0,
+  } = input;
 
   let score = BASE_SCORE;
 
-  // Штраф за fillers per minute
-  const fpmOverThreshold = Math.max(0, fillersPerMinute - FPM_FREE_THRESHOLD);
-  score -= Math.round(fpmOverThreshold * FPM_PENALTY_PER_UNIT);
+  // Штраф за fillers per minute (в fillers и combined режимах)
+  if (mode !== 'clean-speech') {
+    const fpmOverThreshold = Math.max(0, fillersPerMinute - FPM_FREE_THRESHOLD);
+    score -= Math.round(fpmOverThreshold * FPM_PENALTY_PER_UNIT);
+  }
+
+  // Штраф за обсценную лексику в clean-speech / combined режимах
+  if (mode === 'clean-speech' || mode === 'combined') {
+    score -= profanityCount * PROFANITY_PENALTY_PER_HIT;
+  }
 
   // Штраф за экстремальный темп
   if (speechRate !== 'moderate') {

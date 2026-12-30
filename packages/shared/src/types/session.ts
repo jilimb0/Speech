@@ -8,8 +8,9 @@ export interface RepeatedWord {
   count: number;
 }
 
-export type Language = 'ru' | 'en';
+export type Language = 'ru' | 'uk' | 'en';
 export type SpeechRate = 'slow' | 'moderate' | 'fast';
+export type AnalysisMode = 'fillers' | 'clean-speech' | 'combined';
 
 export type TranscriptionStatus = 'ok' | 'uncertain' | 'failed';
 
@@ -46,6 +47,11 @@ export interface Session {
         practiceText?: string | undefined;
       }>
     | undefined;
+  mode?: AnalysisMode | undefined;
+  profanityCount?: number | undefined;
+  profanityPerMinute?: number | undefined;
+  topProfanity?: FillerCount[] | undefined;
+  isCleanSpeech?: boolean | undefined;
   createdAt: Date;
 }
 

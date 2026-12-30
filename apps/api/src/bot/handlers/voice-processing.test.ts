@@ -112,4 +112,20 @@ describe('voice message processing', () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0]?.[1]).toContain('Результат анализа');
   });
+
+  it('includes masked Clean Speech summary in Telegram report when profanity is detected', async () => {
+    const text = 'ну это блядь проверка чистой речи';
+    transcribe.mockResolvedValue({ rawTranscript: text, normalizedTranscript: text, status: 'ok' });
+    const sendMessage = vi.fn(async (_chatId: number, _text: string, _extra?: unknown) => {});
+
+    await handleVoiceMessage(
+      { sendMessage } as never,
+      { chat: { id: 5 }, from: { id: 42 } } as never,
+      { file_id: 'f', duration: 17, mime_type: 'audio/ogg' },
+    );
+
+    const reportText = String(sendMessage.mock.calls.at(-1)?.[1] ?? '');
+    expect(reportText).toMatch(/Clean Speech: 1/);
+    expect(reportText).toMatch(/«б\*\*\*\*»/);
+  });
 });
